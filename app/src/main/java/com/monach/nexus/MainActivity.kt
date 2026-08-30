@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity() {
     private var ttsReady = false
     private val chain = ChainState()
 
+    /** Тик перерисовки: толкает свежий снимок цепочки в стартовую страницу. */
+    private val chainTick = mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this) { status ->
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
                     BrowserScreen(
                         chainJsonProvider = ::currentChainJson,
+                        chainTick = chainTick,
                         onToggle = ::handleToggle,
                     )
                 }
@@ -114,6 +118,7 @@ class MainActivity : ComponentActivity() {
             "toggle-warp" ->
                 speak("Клиент WARP не найден. Установите официальный клиент — браузер подхватит туннель сам.")
         }
+        chainTick.value++
     }
 
     internal fun currentChainJson(): String = chain.snapshotJson()
@@ -131,6 +136,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BrowserScreen(
     chainJsonProvider: () -> String,
+    chainTick: androidx.compose.runtime.State<Int>,
     onToggle: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -162,7 +168,9 @@ fun BrowserScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AddressField(modifier = Modifier.weight(1f), onGo = { query ->
-                active.webView.loadUrl(normalize(query))
+                val target = normalize(query)
+                android.util.Log.d("NexusNav", "go: $query -> $target on ${active.webView.hashCode()}")
+                active.webView.loadUrl(target)
             })
             Button(
                 onClick = { newTab() },
@@ -203,6 +211,8 @@ fun BrowserScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { active.webView },
                 update = { webView ->
+                    // Читаем тик: смена цепочки перечитывает снимок в страницу.
+                    chainTick.value
                     if (webView.url == StartPage) {
                         webView.evaluateJavascript(
                             "window.nexusNetworkState && nexusNetworkState(${chainJsonProvider()})",
@@ -236,6 +246,16 @@ private fun AddressField(modifier: Modifier = Modifier, onGo: (String) -> Unit) 
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onGo(text); text = "" }),
+        trailingIcon = {
+            Text(
+                "➤",
+                color = Aqua,
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable { onGo(text); text = "" }
+                    .padding(horizontal = 12.dp),
+            )
+        },
     )
 }
 
@@ -285,6 +305,16 @@ private fun WebView.configureWebView(activity: MainActivity?, onTitle: (String) 
             // Внутри приложения остаются http/https/file; прочие схемы наружу не идут.
             val scheme = request.url.scheme ?: return false
             return !(scheme == "http" || scheme == "https" || scheme == "file")
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            android.util.Log.d("NexusNav", "started: $url")
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            super.onPageFinished(view, url)
+            android.util.Log.d("NexusNav", "finished: $url")
         }
     }
     webChromeClient = object : WebChromeClient() {
