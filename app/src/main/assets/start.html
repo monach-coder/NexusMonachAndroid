@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nexus Monach</title>
+<style>
+  :root {
+    --bg:#0b1018; --panel:#111c28; --line:#294054; --text:#eef4f8;
+    --muted:#91a2b4; --aqua:#36d7c4; --gold:#dab96a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at 50% 18%, #10202e 0%, var(--bg) 62%);
+    color: var(--text); font: 15px/1.5 system-ui, sans-serif;
+    min-height: 100vh; padding: 26px 18px 34px;
+  }
+  .emblem { text-align: center; margin-bottom: 6px; }
+  .emblem .ring {
+    width: 74px; height: 74px; margin: 0 auto 10px; border-radius: 50%;
+    border: 2px solid rgba(54,215,196,.4); display: flex; align-items: center;
+    justify-content: center; font-size: 30px; color: var(--aqua);
+    box-shadow: 0 0 26px rgba(54,215,196,.25); animation: breathe 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%,100% { box-shadow: 0 0 14px rgba(54,215,196,.18);} 50% { box-shadow: 0 0 34px rgba(54,215,196,.42);} }
+  h1 { text-align: center; font-size: 21px; letter-spacing: 2px; font-weight: 600; }
+  .sub { text-align: center; color: var(--muted); font-size: 12px; margin: 4px 0 22px; }
+  .network { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
+  .toggle {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 14px; padding: 10px 14px; font-size: 13px; min-width: 96px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .toggle small { font-size: 10px; opacity: .85; }
+  .toggle.on { color: var(--text); border-color: var(--aqua); box-shadow: 0 0 12px rgba(54,215,196,.22) inset; }
+  .toggle.on strong, .toggle.on b { color: var(--aqua); }
+  .chain { text-align: center; color: var(--gold); font-size: 12px; min-height: 18px; margin-bottom: 18px; }
+  .cards { display: grid; grid-template-columns: 1fr; gap: 10px; max-width: 480px; margin: 0 auto; }
+  .card { background: rgba(17,28,40,.78); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .card strong { display: block; font-size: 13.5px; margin-bottom: 3px; }
+  .card span { color: var(--muted); font-size: 12px; }
+  .foot { text-align: center; color: var(--muted); font-size: 10.5px; margin-top: 20px; }
+</style>
+</head>
+<body>
+  <div class="emblem"><div class="ring">◈</div></div>
+  <h1>NEXUS MONACH</h1>
+  <div class="sub">приватный запуск · Android</div>
+
+  <section class="network" id="network" aria-label="Сетевая цепочка">
+    <button class="toggle" id="toggle-auto" type="button">Авто<small id="toggle-auto-hint">следит за путём</small></button>
+    <button class="toggle" id="toggle-vless" type="button">Сервер · VLESS<small id="toggle-vless-hint">нет ссылки</small></button>
+    <button class="toggle" id="toggle-tor" type="button">Слой · Tor<small id="toggle-tor-hint">вне цепочки</small></button>
+    <button class="toggle" id="toggle-warp" type="button">WARP · Cloudflare<small id="toggle-warp-hint">не установлен</small></button>
+  </section>
+  <div class="chain" id="chain"></div>
+
+  <section class="cards">
+    <article class="card"><strong>◈ Сбалансированная защита</strong><span>Трекеры ограничиваются на уровне движка без грубой маскировки, ломающей сайты.</span></article>
+    <article class="card"><strong>◎ Без нашей телеметрии</strong><span>Браузер не отправляет разработчику историю, запросы и статистику.</span></article>
+    <article class="card"><strong>◇ Приватность по умолчанию</strong><span>История и данные сеанса не сохраняются между запусками.</span></article>
+  </section>
+  <div class="foot">Стартовая страница работает локально и не выполняет внешних запросов.</div>
+
+<script>
+  const toggles = [
+    { id: 'toggle-auto', on: s => s.auto, hint: s => s.auto ? 'следит за путём' : 'ручной режим' },
+    { id: 'toggle-vless', on: s => s.vless, hint: s => s.vless ? 'подключён' : (s.vlessConfigured ? 'настроен, выключен' : 'нет ссылки') },
+    { id: 'toggle-tor', on: s => s.tor, hint: s => s.tor ? (s.torWrapped ? 'в цепочке, обёрнут' : 'ждёт туннель') : 'вне цепочки' },
+    { id: 'toggle-warp', on: s => s.warp, hint: s => s.warp ? 'туннель активен' : (s.warpInstalled ? 'клиент есть, отключён' : 'не установлен') }
+  ];
+  for (const t of toggles)
+    document.getElementById(t.id).addEventListener('click', () => {
+      if (window.NexusBridge) NexusBridge.toggle(t.type || t.id);
+    });
+  window.nexusNetworkState = (state = {}) => {
+    document.getElementById('network').style.display = 'flex';
+    const chain = document.getElementById('chain');
+    chain.style.display = state.status ? 'block' : 'none';
+    chain.textContent = state.status || '';
+    for (const t of toggles) {
+      const button = document.getElementById(t.id);
+      const active = !!t.on(state);
+      button.classList.toggle('on', active);
+      document.getElementById(t.id + '-hint').textContent = t.hint(state);
+    }
+  };
+</script>
+</body>
+</html>
